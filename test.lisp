@@ -146,6 +146,7 @@ the code and to provide test hooks or proper test interfaces."
 ;;; to arbitrary local names. If needed, it's equivalent to writing your own LET bindings:
 ;;;  (LET ((original-fn-1 #'fn1) (original-fn2 #'fn2)) (WITH-MOCKED-FUNCTIONS ...))
 ;;; which have the further benefit of being unmistakable for a call to the wrong name.
+#-google3 ; Temporary: replaced by defun-adapter.lisp until we kill DEFUN*.
 (defmacro with-mock-functions (bindings &body body &environment env)
   "Executes the BODY with the functions mocked in BINDINGS.
 Each BINDING is a
