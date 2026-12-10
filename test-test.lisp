@@ -76,22 +76,6 @@
       (expect (null *foo*))
       (expect (eq :bar bar)))))
 
-(defvar *bar*)
-(defun bar () *bar*)
-(defun (setf bar) (v) (setf *bar* v))
-
-(deftest letf*-test ()
-  (let ((a 'a) *bar* (c 'c))
-    (letf* ((a 1)
-            ((bar) 4)
-            (c 3))
-      (expect (= 1 a))
-      (expect (= 4 *bar*))
-      (expect (= 3 c)))
-    (expect (eq a 'a))
-    (expect (eq c 'c))
-    (expect (not *bar*))))
-
 (deftest assert-failure-test ()
   ;; Intentionally errors out.
   (check (not "EVER-PASSES")))
@@ -146,7 +130,6 @@
   (with-mock-functions-test)
   (with-mock-functions-test2)
   (with-mock-functions-test3)
-  (letf*-test)
   (report-unknown-failures)
   (first-fixture-test)
   (second-fixture-test)
@@ -157,5 +140,5 @@
     (assert (equal *fixture-events* '(:teardown-2 :setup-2 :teardown-1 :setup-1)))
     (let ((all-count (length all))
           (fail-count (length failed)))
-      (assert (= all-count 9))
+      (assert (= all-count 8))
       (assert (= fail-count 1)))))

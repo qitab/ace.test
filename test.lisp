@@ -26,7 +26,6 @@
    #:expect-warning
    #:define-test-fixture
    #:deftest
-   #:letf*
    ;; Mocking
    #:with-mock-foreign-functions
    #:with-mock-functions
@@ -112,34 +111,6 @@ Example:
   "Expects that execution of the BODY causes an error."
   `(expect (signals warning ,@body)))
 
-;;;
-;;; Convenience for testing bad/unsafe legacy code that depends on global state.
-
-(defun %with-letf*-bindings (fn revert values)
-  (declare (function fn revert) (list values))
-  ;; Prevent global assignments to random places from background threads
-  (assert (sb-thread:main-thread-p sb-thread:*current-thread*))
-  (unwind-protect (funcall fn) (apply revert values)))
-
-(defmacro letf* (clauses &body body)
-  "Sets the places specified in CLAUSES as (place value [old-value])
-to the values for the dynamic scope of LETF* invocation.
-This is reversed thereafter - using the value of PLACE or the OLD-VALUE.
-Note that LETF* has nothing to do with LET* besides syntax.
-E.g. it will not create a new binding as it requires a settable place.
-
-WARNING: Use LETF* as a last resort when there is no way to change
-the code and to provide test hooks or proper test interfaces."
-  (let* ((places (mapcar #'first clauses))
-         (gensyms (mapcar #'gensym* places)))
-    `(%with-letf*-bindings
-      (lambda ()
-        (setf ,@(lconc ((p v) clauses) `(,p ,v)))
-        (locally ,@body))
-      (lambda ,gensyms
-        (setf ,@(mapcan #'list places gensyms)))
-      `(,,@(lmap ((p v ov) clauses) (or ov p))))))
-
 ;;; Mocks
 
 ;;; Note: you should seldom if ever use the form of this macro which rebinds global names
@@ -182,17 +153,18 @@ the code and to provide test hooks or proper test interfaces."
   #-sbcl
   (let ((fvars (lmap ((f) bindings) `(,(gensym* f) #',f))))
     `(let ,fvars ;; Save the functions under gensym vars.
-         (declare (function ,@(mapcar #'car fvars)))
-         ;; Declare the real functions with the specified name (R)
-         (flet ,(lconc ((g) fvars) ((f v r) bindings)
-                       (and r `((,r (&rest args) (apply ,g args)))))
-           ;; Use LETF* to override the (FDEFINITION ...) place
-           ;; with new value (V)
-           ;; and revert it using the old value (G) later.
-           (letf* ,(lmap ((f v) bindings)
-                         ((g)   fvars)
-                         `((fdefinition ',f) ,v ,g))
-             ,@body)))))
+       (declare (function ,@(mapcar #'car fvars)))
+       ;; Declare the real functions with the specified name (R)
+       (flet ,(lconc ((g) fvars) ((f v r) bindings)
+                     (and r `((,r (&rest args) (apply ,g args)))))
+         (unwind-protect
+              (progn
+                ,@(lmap ((f v) bindings)
+                        `(setf (fdefinition ',f) ,v))
+                (locally ,@body))
+           ,@(lmap ((f) bindings)
+                   ((g) fvars)
+                   `(setf (fdefinition ',f) ,g)))))))
 
 (defmacro with-mock-functions* (bindings &body body)
   "Executes the BODY with the functions mocked in BINDINGS.
